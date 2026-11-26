@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TON Wallet Scanner</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101827;color:#f4f7fb;font-family:Tahoma,Arial,sans-serif}
+main{max-width:650px;margin:24px auto;padding:16px}h1{color:#39d5ff;font-size:25px;text-align:center}
+.card{background:#1c2b40;border-radius:15px;padding:18px;margin:16px 0}p{line-height:1.8}
+.note{color:#ffd58a;background:#49351c;padding:12px;border-radius:9px;font-size:13px}
+input{width:100%;padding:13px;border:0;border-radius:8px;font-size:15px;margin:8px 0}
+button{border:0;border-radius:8px;padding:12px 17px;margin:6px 4px;background:#0789e8;color:white;font-size:15px}
+button.secondary{background:#43536a}#output{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
+.item{border-top:1px solid #41516a;padding:10px 0;overflow-wrap:anywhere}.small{font-size:12px;color:#bdc9d8}
+</style></head><body><main>
+<h1>TON WALLET SCANNER</h1><p style="text-align:center">بررسی عمومی آدرس‌های شبکه TON</p>
+<div class="card">
+<p class="note">این ابزار فقط اطلاعات عمومی بلاکچین را می‌خواند. امکان برداشت، کنترل یا انتقال دارایی از این آدرس‌ها را ندارد. عبارت بازیابی و کلید خصوصی را هیچ‌وقت وارد نکن.</p>
+<label for="address">آدرس عمومی TON</label>
+<input id="address" placeholder="آدرس کیف پول را وارد کن" autocomplete="off">
+<button id="check">بررسی کیف پول</button><button class="secondary" id="save">ذخیره آدرس</button>
+<button class="secondary" id="saved">نمایش آدرس‌های ذخیره‌شده</button>
+<div id="output">نتیجه بررسی اینجا نمایش داده می‌شود.</div></div>
+<div class="card"><h3>آدرس‌های ذخیره‌شده</h3><div id="savedList" class="small">هنوز آدرسی ذخیره نشده است.</div></div>
+<p class="small">اطلاعات از API عمومی TON API دریافت می‌شود؛ ممکن است محدودیت درخواست یا قطعی موقت وجود داشته باشد.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id), api="https://tonapi.io/v2";
+function validAddress(s){return /^[A-Za-z0-9_-]{40,70}$/.test(s)}
+function dateText(s){try{return new Date(s).toLocaleString("fa-IR")}catch{return "نامشخص"}}
+async function checkWallet(){
+ const a=$("address").value.trim();
+ if(!validAddress(a)){ $("output").textContent="آدرس واردشده معتبر به نظر نمی‌رسد. آدرس عمومی TON را کامل وارد کن.";return;}
+ $("output").textContent="در حال دریافت اطلاعات از شبکه TON...";
+ try{
+  const r=await fetch(`${api}/accounts/${encodeURIComponent(a)}`);
+  if(!r.ok)throw Error(`خطای API: HTTP ${r.status}`);
+  const acc=await r.json(), bal=(Number(acc.balance||0)/1e9).toLocaleString("en-US",{maximumFractionDigits:9});
+  $("output").textContent=`آدرس:\n${a}\n\nموجودی: ${bal} TON\nوضعیت حساب: ${acc.status||"نامشخص"}\n\nمشاهده در Tonscan:\nhttps://tonscan.org/address/${encodeURIComponent(a)}`;
+  try{
+   const tr=await fetch(`${api}/blockchain/accounts/${encodeURIComponent(a)}/transactions?limit=10`);
+   if(!tr.ok)throw Error("تاریخچه تراکنش در دسترس نیست.");
+   const data=await tr.json(), box=document.createElement("div"), txs=data.transactions||[];
+   const h=document.createElement("h3");h.textContent="۱۰ تراکنش اخیر";box.appendChild(h);
+   if(!txs.length){const p=document.createElement("p");p.textContent="تراکنشی برنگشت.";box.appendChild(p);}
+   txs.forEach(tx=>{const d=document.createElement("div");d.className="item";d.textContent=`زمان: ${dateText(tx.utime?tx.utime*1000:"")}\nشناسه: ${tx.hash||""}`;box.appendChild(d);});
+   $("output").appendChild(box);
+  }catch(e){const p=document.createElement("p");p.textContent=e.message;$("output").appendChild(p);}
+ }catch(e){$("output").textContent=`بررسی انجام نشد.\n${e.message}\nاتصال اینترنت یا محدودیت API را بررسی کن.`;}
+}
+function saved(){try{return JSON.parse(localStorage.getItem("ton_saved")||"[]")}catch{return []}}
+function render(){const box=$("savedList");box.replaceChildren();const arr=saved();if(!arr.length){box.textContent="هنوز آدرسی ذخیره نشده است.";return;}
+ arr.forEach(a=>{const row=document.createElement("div");row.className="item";const b=document.createElement("button");b.textContent="بررسی";b.onclick=()=>{$("address").value=a;checkWallet()};const s=document.createElement("span");s.textContent=a;row.append(b,s);box.appendChild(row);});
+}
+$("check").onclick=checkWallet;
+$("save").onclick=()=>{const a=$("address").value.trim();if(!validAddress(a)){alert("ابتدا آدرس عمومی معتبر وارد کن.");return;}const arr=saved();if(!arr.includes(a))arr.unshift(a);localStorage.setItem("ton_saved",JSON.stringify(arr.slice(0,50)));render();};
+$("saved").onclick=render;render();
+</script></body></html>
